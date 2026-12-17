@@ -146,6 +146,11 @@ pre{margin:0;white-space:pre-wrap;background:#120a16;border:1px solid var(--line
   <label class="f">Top line
     <input id="intro" type="text">
   </label>
+  <label class="f">Custom emojis <span class="small">(optional, one per time slot in order)</span>
+    <input id="emo" type="text" autocomplete="off" aria-describedby="emonote">
+  </label>
+  <div class="row"><div class="chips" id="presets"></div><button id="emoreset" type="button">Reset</button></div>
+  <p class="small" id="emonote"></p>
   <pre id="poll"></pre>
   <div class="row"><span class="small" id="pollnote"></span><button class="copy" id="cpPoll" type="button">Copy vote</button></div>
   <h2 style="margin-top:14px">Plain list</h2>
@@ -165,6 +170,7 @@ const lab=k=>BUILT[k]?k:String(k).split('/').pop().replace(/_/g,' ');
 const keyFor=z=>(ZONES.find(([,v])=>v===z)||[z])[0];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const DOTS=['🔴','🟠','🟡','🟢','🔵','🟣','🟤','⚫','⚪'];
+const PRESETS=[['Dots',''],['Hearts','❤️🧡💛💚💙💜🤎🖤🤍'],['Fruit','🍎🍊🍋🍏🫐🍇🍓🍑🥝'],['Animals','🐶🐱🐸🐵🐼🦊🐯🐷🐙']];
 const KEYS=['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣','7️⃣','8️⃣','9️⃣','🔟'];
 const INTRO='React with the emoji next to the time(s) that work for you 🙏';
 const KEY='meeting-poll-v1';
@@ -188,7 +194,7 @@ if(!S.days){ // older version stored a list of slots
   }
   S.ends=(S.slots||[]).some(s=>s.e);delete S.slots;
 }
-S.extra??=[];S.h0??=8;S.h1??=20;S.ends??=false;S.tz??=['PT'];S.src??='ET';S.intro??=INTRO;
+S.extra??=[];S.h0??=8;S.h1??=20;S.ends??=false;S.tz??=['PT'];S.src??='ET';S.intro??=INTRO;S.emojis??='';
 for(const d of S.days)for(const i of S.cells[d]||[]){S.h0=Math.min(S.h0,Math.floor(i/2));S.h1=Math.max(S.h1,Math.floor(i/2)+1)}
 
 let view={y:now.getFullYear(),m:now.getMonth()};
@@ -242,7 +248,9 @@ function lineFor(sl){
     return `${range(pa,pb)} ${lab(z)}`+(pa.key!==a.key?` (${pa.wd})`:'');
   }).join(' / ');
 }
-const mark=(i,n)=>n>=10?(KEYS[i]||`${i+1}.`):DOTS[i];
+const seg=typeof Intl!=='undefined'&&Intl.Segmenter?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+const customList=()=>(seg?[...seg.segment(S.emojis)].map(x=>x.segment):[...S.emojis]).filter(g=>g.trim()&&!/^[,;]+$/.test(g));
+const mark=(i,n)=>customList()[i]||(n>=10?(KEYS[i]||`${i+1}.`):DOTS[i]);
 
 function renderCal(){
   const first=new Date(view.y,view.m,1);
@@ -286,7 +294,10 @@ function renderOut(){
   const lines=sl.map((s,i)=>`${mark(i,n)}  ${lineFor(s)}`);
   $('poll').textContent=n?`${S.intro}\n\n${lines.join('\n')}`:'';
   $('list').textContent=sl.map(s=>`- ${lineFor(s)}`).join('\n');
-  $('pollnote').textContent=n>=10?'10+ slots, so numbers replace the dots.':'';
+  const cl=customList();
+  $('pollnote').textContent=cl.length?'':n>=10?'10+ slots, so numbers replace the dots.':'';
+  $('emonote').textContent=!cl.length?'':new Set(cl).size<cl.length?'Some emojis repeat, so votes will be ambiguous.':cl.length<n?`${cl.length} custom emoji for ${n} slots; the rest use defaults.`:'';
+  $('presets').querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===S.emojis));
 }
 
 function renderZones(){
@@ -370,6 +381,12 @@ $('tz').addEventListener('click',e=>{
   const z=b.dataset.z;S.tz=S.tz.includes(z)?S.tz.filter(x=>x!==z):[...S.tz,z];
   b.setAttribute('aria-pressed',S.tz.includes(z));renderOut();save();
 });
+$('presets').innerHTML=PRESETS.map(([n,v])=>`<button type="button" class="chip" data-p="${esc(v)}" aria-pressed="false">${n}</button>`).join('');
+$('emo').value=S.emojis;
+const setEmo=v=>{S.emojis=v;$('emo').value=v;renderGrid();renderOut();save()};
+$('emo').oninput=e=>setEmo(e.target.value);
+$('presets').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)setEmo(b.dataset.p)});
+$('emoreset').onclick=()=>setEmo('');
 $('ends').onchange=e=>{S.ends=e.target.checked;renderOut();save()};
 $('intro').oninput=e=>{S.intro=e.target.value;renderOut();save()};
 
