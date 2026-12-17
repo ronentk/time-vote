@@ -17,4 +17,4 @@ It's a single static `index.html` with no build step or dependencies (aside from
 
 ## Disclaimer
 
-This project was coded with [Claude Code](https://claude.com/claude-code). It hasn't had a thorough human code review, so double-check the generated times and time zone conversions before sending a vote out.
+This project was coded with [Claude Code](https://claude.com/claude-code). As with any generated code, it's worth a quick glance at the times before you send a vote out.
