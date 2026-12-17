@@ -44,7 +44,7 @@ section h2{font-size:20px;font-weight:600;margin-bottom:12px}
   </div>
   <div class="acts">
     <button id="undo" type="button" disabled>Undo</button>
-    <button id="clear" type="button">Clear all</button>
+    <button id="clear" type="button">Start over</button>
   </div>
 </header>
 
@@ -148,7 +148,6 @@ pre{margin:0;white-space:pre-wrap;background:#120a16;border:1px solid var(--line
   <pre id="poll"></pre>
   <div class="row"><span class="small" id="pollnote"></span><button class="copy" id="cpPoll" type="button">Copy vote</button></div>
   <h2 style="margin-top:14px">Plain list</h2>
-  <p class="small" style="margin:0">To paste into the meeting-vote skill or anywhere else.</p>
   <pre id="list"></pre>
   <div class="row"><span></span><button id="cpList" type="button">Copy list</button></div>
 </section>
@@ -178,7 +177,7 @@ const hourLabel=h=>`${h%12||12}:00 ${h<12||h===24?'AM':'PM'}`;
 
 let S=null;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!S||typeof S!=='object')S={src:'ET',tz:['PT'],intro:INTRO,ends:false,h0:8,h1:20,days:['2026-12-16','2026-12-18','2026-12-21'],cells:{'2026-12-16':[32,33],'2026-12-18':[29,30],'2026-12-21':[32,33]}};
+if(!S||typeof S!=='object')S={src:'ET',tz:['PT'],intro:INTRO,ends:false,h0:8,h1:20,days:[todayKey],cells:{}};
 if(!S.days){ // older version stored a list of slots
   S.days=[];S.cells={};
   for(const sl of S.slots||[]){
@@ -359,7 +358,7 @@ $('prev').onclick=()=>{view.m--;if(view.m<0){view.m=11;view.y--}renderCal()};
 $('next').onclick=()=>{view.m++;if(view.m>11){view.m=0;view.y++}renderCal()};
 $('today').onclick=()=>{view={y:now.getFullYear(),m:now.getMonth()};renderCal()};
 $('undo').onclick=()=>{if(!hist.length)return;Object.assign(S,JSON.parse(hist.pop()));$('undo').disabled=!hist.length;all()};
-$('clear').onclick=()=>{if(!S.days.length)return;snap();S.days=[];S.cells={};all()};
+$('clear').onclick=()=>{snap();S.days=[todayKey];S.cells={};view={y:now.getFullYear(),m:now.getMonth()};all()};
 $('h0').onchange=e=>{S.h0=+e.target.value;if(S.h1<=S.h0)S.h1=S.h0+1;renderHours();renderGrid();save()};
 $('h1').onchange=e=>{S.h1=+e.target.value;if(S.h0>=S.h1)S.h0=S.h1-1;renderHours();renderGrid();save()};
 $('zadd').onclick=addZone;
