@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meeting poll maker</title>
+<meta name="claude:search" content="A meeting scheduling tool: click dates on a month calendar, then drag across a half-hour time grid to paint the times you can offer, like When2meet. It writes a Slack-ready emoji vote message with a colored dot per time slot in several time zones, plus a plain bullet list. Dark plum layout with rose highlights.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1a0f1f;--panel:#251829;--line:#3a2a40;--cell:#1f1424;--ink:#fff;--mute:#b9a9c7;--rose:#ff8fa3;--dusk:#8f7aa8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;margin:0;line-height:1.05}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:44px;padding:0 14px}
+button:hover{border-color:var(--dusk)}
+:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+input,select{background:#120a16;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;font-size:16px}
+.wrap{max-width:1240px;margin:0 auto;padding:20px 16px 40px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;margin-bottom:18px}
+header h1{font-weight:300;font-size:clamp(32px,5vw,48px)}
+header p{margin:6px 0 0;color:var(--mute)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.top,.bottom{display:grid;gap:20px}
+.bottom{margin-top:20px}
+@media(min-width:900px){.top{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}.bottom{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}}
+section{background:var(--panel);border-radius:18px;padding:18px}
+section h2{font-size:20px;font-weight:600;margin-bottom:12px}
+.small{font-size:14px;color:var(--mute)}
+</style>
+<header>
+  <div>
+    <h1>Meeting poll maker</h1>
+    <p>Pick dates, paint times, copy the Slack vote.</p>
+  </div>
+  <div class="acts">
+    <button id="undo" type="button" disabled>Undo</button>
+    <button id="clear" type="button">Clear all</button>
+  </div>
+</header>
+
+<div class="top">
+<style>
+.cal-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.cal-top h2{font-weight:500;font-size:24px;margin:0}
+.cal-top div{display:flex;gap:6px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.dow{text-align:center;color:var(--mute);font-size:13px}
+.day{position:relative;aspect-ratio:1/1;min-height:40px;padding:5px;display:flex;align-items:start;font-size:16px;border-radius:10px;background:var(--cell)}
+.day.out{opacity:.35}
+.day.past{color:var(--mute)}
+.day.today{border-color:var(--dusk)}
+.day[aria-pressed=true]{background:var(--rose);color:#1a0f1f;border-color:var(--rose);font-weight:600}
+.day b{position:absolute;right:5px;bottom:3px;font-size:13px}
+</style>
+<section aria-label="Calendar">
+  <div class="cal-top">
+    <h2 id="month"></h2>
+    <div>
+      <button id="prev" type="button" aria-label="Previous month">‹</button>
+      <button id="today" type="button">Today</button>
+      <button id="next" type="button" aria-label="Next month">›</button>
+    </div>
+  </div>
+  <div class="cal" id="dows"></div>
+  <div class="cal" id="days" style="margin-top:5px"></div>
+  <p class="small" style="margin:12px 0 0">Click a date to add it as a column. Click again to remove it.</p>
+</section>
+
+<style>
+.gtop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.gtop h2{margin:0}
+.gtop .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.gtop select{min-height:40px}
+#grid{display:grid;user-select:none;-webkit-user-select:none;padding-top:4px}
+.gh{text-align:center;padding:0 2px 6px;line-height:1.15}
+.gh small{display:block;color:var(--mute);font-size:13px}
+.gh strong{font-family:"Inter Tight",sans-serif;font-size:20px;font-weight:500}
+.gh button{min-height:28px;padding:0 8px;font-size:13px;border-radius:8px;margin-top:4px;color:var(--mute)}
+.gl{font-size:13px;color:var(--mute);text-align:right;padding-right:8px;transform:translateY(-.7em);white-space:nowrap}
+.c{height:22px;min-height:0;border:0;border-radius:0;padding:0;background:var(--cell);border-left:1px solid var(--line);border-top:1px solid var(--line);touch-action:none;font-size:13px;line-height:22px;color:#1a0f1f}
+.c.half{border-top:1px dotted var(--line)}
+.c.last{border-right:1px solid var(--line)}
+.c.end{border-bottom:1px solid var(--line)}
+.c.on{background:var(--rose);border-top-color:var(--rose)}
+.c.on.first{border-top-color:#1a0f1f}
+.c:hover{background:#3a2440}.c.on:hover{background:#ffa8b8}
+.gempty{color:var(--mute);margin:0;padding:24px 0}
+</style>
+<section aria-label="Times">
+  <div class="gtop">
+    <h2>Times</h2>
+    <div class="row small">
+      <label for="h0">Show</label><select id="h0" aria-label="Grid start hour"></select>
+      <label for="h1">to</label><select id="h1" aria-label="Grid end hour"></select>
+    </div>
+  </div>
+  <div class="scroll"><div id="grid"></div></div>
+  <p class="small" style="margin:12px 0 0">Drag to paint times and drag over painted times to erase them. Each solid block becomes one slot. Times are in <span id="srcName">ET</span>.</p>
+</section>
+</div>
+
+<div class="bottom">
+<style>
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{min-height:36px;padding:0 12px;border-radius:999px;font-size:14px}
+.chip[aria-pressed=true]{background:var(--dusk);border-color:var(--dusk);color:#fff}
+.chk{display:flex;gap:10px;align-items:center;margin-top:16px;font-size:15px}
+.chk input{width:20px;height:20px;min-height:0;accent-color:var(--rose)}
+.out{display:grid;gap:8px;align-content:start}
+.out .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+pre{margin:0;white-space:pre-wrap;background:#120a16;border:1px solid var(--line);border-radius:12px;padding:14px;font:15px/1.6 Inter,system-ui,sans-serif;min-height:3em}
+.copy{background:var(--rose);color:#1a0f1f;border-color:var(--rose);font-weight:600}
+#intro{width:100%}
+.zadd{display:flex;gap:8px;margin-top:12px}.zadd input{flex:1}
+</style>
+<section aria-label="Settings">
+  <h2>Time zones</h2>
+  <label class="f">Times entered in
+    <select id="src"></select>
+  </label>
+  <div class="small" style="margin-top:14px">Also show</div>
+  <div class="chips" id="tz"></div>
+  <div class="zadd">
+    <input id="zq" type="text" list="allz" placeholder="Add any zone, e.g. Lisbon" aria-label="Add a time zone">
+    <button id="zadd" type="button">Add</button>
+  </div>
+  <datalist id="allz"></datalist>
+  <div class="small" id="zmsg" role="status"></div>
+  <label class="chk"><input type="checkbox" id="ends"> Show end times (4-5pm instead of 4pm)</label>
+</section>
+
+<section aria-label="Output" class="out">
+  <h2>Slack vote</h2>
+  <label class="f">Top line
+    <input id="intro" type="text">
+  </label>
+  <pre id="poll"></pre>
+  <div class="row"><span class="small" id="pollnote"></span><button class="copy" id="cpPoll" type="button">Copy vote</button></div>
+  <h2 style="margin-top:14px">Plain list</h2>
+  <p class="small" style="margin:0">To paste into the meeting-vote skill or anywhere else.</p>
+  <pre id="list"></pre>
+  <div class="row"><span></span><button id="cpList" type="button">Copy list</button></div>
+</section>
+</div>
+</div>
+
+<script>
+{
+const ZONES=[['ET','America/New_York'],['CT','America/Chicago'],['MT','America/Denver'],['PT','America/Los_Angeles'],['UK','Europe/London'],['CET','Europe/Paris'],['IL','Asia/Jerusalem'],['IST','Asia/Kolkata'],['JST','Asia/Tokyo'],['AET','Australia/Sydney']];
+const BUILT=Object.fromEntries(ZONES);
+const TZ=new Proxy(BUILT,{get:(t,k)=>t[k]||k}); // built-in short names, or a full IANA name
+const ALL=(()=>{try{return Intl.supportedValuesOf('timeZone')}catch(e){return []}})();
+const lab=k=>BUILT[k]?k:String(k).split('/').pop().replace(/_/g,' ');
+const keyFor=z=>(ZONES.find(([,v])=>v===z)||[z])[0];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const DOTS=['🔴','🟠','🟡','🟢','🔵','🟣','🟤','⚫','⚪'];
+const KEYS=['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣','7️⃣','8️⃣','9️⃣','🔟'];
+const INTRO='React with the emoji next to the time(s) that work for you 🙏';
+const KEY='meeting-poll-v1';
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const now=new Date();
+const todayKey=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+const idx=t=>{const [h,m]=t.split(':').map(Number);return h*2+(m>=30?1:0)};
+const hhmm=i=>`${pad(Math.floor(i/2))}:${i%2?'30':'00'}`;
+const hourLabel=h=>`${h%12||12}:00 ${h<12||h===24?'AM':'PM'}`;
+
+let S=null;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||typeof S!=='object')S={src:'ET',tz:['PT'],intro:INTRO,ends:false,h0:8,h1:20,days:['2026-12-16','2026-12-18','2026-12-21'],cells:{'2026-12-16':[32,33],'2026-12-18':[29,30],'2026-12-21':[32,33]}};
+if(!S.days){ // older version stored a list of slots
+  S.days=[];S.cells={};
+  for(const sl of S.slots||[]){
+    if(!S.days.includes(sl.d))S.days.push(sl.d);
+    const a=idx(sl.s),b=sl.e?Math.max(idx(sl.e),a+1):a+2;
+    S.cells[sl.d]=[...new Set([...(S.cells[sl.d]||[]),...Array.from({length:b-a},(_,k)=>a+k)])];
+  }
+  S.ends=(S.slots||[]).some(s=>s.e);delete S.slots;
+}
+S.extra??=[];S.h0??=8;S.h1??=20;S.ends??=false;S.tz??=['PT'];S.src??='ET';S.intro??=INTRO;
+for(const d of S.days)for(const i of S.cells[d]||[]){S.h0=Math.min(S.h0,Math.floor(i/2));S.h1=Math.max(S.h1,Math.floor(i/2)+1)}
+
+let view={y:now.getFullYear(),m:now.getMonth()};
+let hist=[];
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const snap=()=>{hist.push(JSON.stringify({days:S.days,cells:S.cells}));if(hist.length>60)hist.shift();$('undo').disabled=false};
+
+function offset(ts,tz){
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'}).formatToParts(ts).map(x=>[x.type,x.value]));
+  return Date.UTC(+p.year,p.month-1,+p.day,(+p.hour)%24,+p.minute)-Math.floor(ts/60000)*60000;
+}
+function toUtc(d,t,tz){
+  const [y,m,da]=d.split('-').map(Number),[h,mi]=t.split(':').map(Number);
+  const g=Date.UTC(y,m-1,da,h,mi);
+  let u=g-offset(g,tz);u=g-offset(u,tz);return u;
+}
+function parts(ts,tz){
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',weekday:'short',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'numeric'}).formatToParts(ts).map(x=>[x.type,x.value]));
+  return {wd:p.weekday,mon:p.month,day:+p.day,h:(+p.hour)%24,mi:+p.minute,key:p.year+p.month+p.day};
+}
+const t12=(h,mi,ap)=>(h%12||12)+(mi?':'+pad(mi):'')+(ap?(h<12?'am':'pm'):'');
+function range(a,b){
+  if(!b)return t12(a.h,a.mi,true);
+  const same=(a.h<12)===(b.h<12);
+  return t12(a.h,a.mi,!same)+'-'+t12(b.h,b.mi,true);
+}
+
+// each run of painted cells on a day is one slot
+function slots(){
+  const out=[];
+  for(const d of [...S.days].sort()){
+    const c=[...(S.cells[d]||[])].sort((a,b)=>a-b);
+    for(let i=0;i<c.length;i++){
+      let j=i;while(j+1<c.length&&c[j+1]===c[j]+1)j++;
+      out.push({d,a:c[i],b:c[j]+1,s:hhmm(c[i]),e:hhmm(c[j]+1)});i=j;
+    }
+  }
+  return out;
+}
+
+function lineFor(sl){
+  const src=TZ[S.src];
+  const us=toUtc(sl.d,sl.s,src);
+  const ue=S.ends?toUtc(sl.d,sl.e,src):null;
+  const a=parts(us,src);
+  const extra=S.tz.filter(z=>z!==S.src);
+  if(!extra.length)return `${a.wd} ${a.mon} ${a.day} ${range(a,ue&&parts(ue,src))}`;
+  const zs=[S.src,...extra].sort((x,y)=>offset(us,TZ[x])-offset(us,TZ[y]));
+  return `${a.wd} ${a.mon} ${a.day} `+zs.map(z=>{
+    const pa=parts(us,TZ[z]),pb=ue&&parts(ue,TZ[z]);
+    return `${range(pa,pb)} ${lab(z)}`+(pa.key!==a.key?` (${pa.wd})`:'');
+  }).join(' / ');
+}
+const mark=(i,n)=>n>=10?(KEYS[i]||`${i+1}.`):DOTS[i];
+
+function renderCal(){
+  const first=new Date(view.y,view.m,1);
+  $('month').textContent=first.toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  const start=new Date(view.y,view.m,1-first.getDay());
+  const runs={};for(const s of slots())runs[s.d]=(runs[s.d]||0)+1;
+  let h='';
+  for(let i=0;i<42;i++){
+    const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i);
+    const k=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+    const on=S.days.includes(k),c=runs[k]||0;
+    const cls=['day',d.getMonth()!==view.m?'out':'',k<todayKey?'past':'',k===todayKey?'today':''].join(' ');
+    h+=`<button type="button" class="${cls}" data-d="${k}" aria-pressed="${on}" aria-label="${d.toDateString()}${c?`, ${c} slot${c>1?'s':''}`:''}">${d.getDate()}${c>1?`<b>×${c}</b>`:''}</button>`;
+  }
+  $('days').innerHTML=h;
+}
+
+function renderGrid(){
+  const days=[...S.days].sort(),n=days.length,g=$('grid');
+  if(!n){g.style.gridTemplateColumns='';g.innerHTML='<p class="gempty">Pick dates on the calendar to get a column for each.</p>';return}
+  g.style.gridTemplateColumns=`72px repeat(${n},minmax(76px,1fr))`;
+  const sl=slots(),dot={};sl.forEach((s,i)=>dot[s.d+'|'+s.a]=mark(i,sl.length));
+  let h='<div></div>'+days.map(d=>{
+    const dt=new Date(d+'T12:00:00');
+    return `<div class="gh"><small>${dt.toLocaleDateString('en-US',{month:'short',day:'numeric'})}</small><strong>${dt.toLocaleDateString('en-US',{weekday:'short'})}</strong><br><button type="button" data-rm="${d}" aria-label="Remove ${dt.toDateString()}">Remove</button></div>`;
+  }).join('');
+  for(let i=S.h0*2;i<S.h1*2;i++){
+    h+=`<div class="gl">${i%2?'':hourLabel(i/2)}</div>`;
+    days.forEach((d,k)=>{
+      const set=S.cells[d]||[],on=set.includes(i),first=on&&!set.includes(i-1);
+      const cls=['c',i%2?'half':'',k===n-1?'last':'',i===S.h1*2-1?'end':'',on?'on':'',first?'first':''].join(' ');
+      h+=`<button type="button" class="${cls}" data-d="${d}" data-i="${i}" aria-pressed="${on}" aria-label="${d} ${hhmm(i)}">${dot[d+'|'+i]||''}</button>`;
+    });
+  }
+  h+=`<div class="gl">${hourLabel(S.h1)}</div>`;
+  g.innerHTML=h;
+}
+
+function renderOut(){
+  const sl=slots(),n=sl.length;
+  const lines=sl.map((s,i)=>`${mark(i,n)}  ${lineFor(s)}`);
+  $('poll').textContent=n?`${S.intro}\n\n${lines.join('\n')}`:'';
+  $('list').textContent=sl.map(s=>`- ${lineFor(s)}`).join('\n');
+  $('pollnote').textContent=n>=10?'10+ slots, so numbers replace the dots.':'';
+}
+
+function renderZones(){
+  const o=(v,t)=>`<option value="${esc(v)}"${v===S.src?' selected':''}>${esc(t)}</option>`;
+  $('src').innerHTML=ZONES.map(([a,z])=>o(a,`${a} · ${z.split('/')[1].replace('_',' ')}`)).join('')
+    +`<optgroup label="All time zones">${ALL.filter(z=>!Object.values(BUILT).includes(z)).map(z=>o(z,z.replace(/_/g,' '))).join('')}</optgroup>`;
+  const keys=[...ZONES.map(([a])=>a),...S.extra].filter(k=>k!==S.src);
+  $('tz').innerHTML=keys.map(k=>`<button type="button" class="chip" data-z="${esc(k)}" aria-pressed="${S.tz.includes(k)}" title="${esc(TZ[k])}">${esc(lab(k))}</button>`).join('');
+  $('srcName').textContent=lab(S.src);
+}
+$('allz').innerHTML=ALL.map(z=>`<option value="${esc(z)}"></option>`).join('');
+function addZone(){
+  const v=$('zq').value.trim().replace(/ /g,'_');
+  const z=ALL.find(x=>x.toLowerCase()===v.toLowerCase())||ALL.find(x=>x.toLowerCase().endsWith('/'+v.toLowerCase()));
+  if(!z){$('zmsg').textContent='No time zone by that name. Try a city like Lisbon or Sydney.';return}
+  const k=keyFor(z);
+  if(!BUILT[k]&&!S.extra.includes(k))S.extra.push(k);
+  if(k!==S.src&&!S.tz.includes(k))S.tz.push(k);
+  $('zq').value='';$('zmsg').textContent='';renderZones();renderOut();save();
+}
+function renderHours(){
+  const opt=(from,to,sel)=>Array.from({length:to-from+1},(_,k)=>from+k).map(h=>`<option value="${h}"${h===sel?' selected':''}>${hourLabel(h).replace(':00','')}</option>`).join('');
+  $('h0').innerHTML=opt(0,23,S.h0);$('h1').innerHTML=opt(1,24,S.h1);
+}
+
+function all(){renderCal();renderGrid();renderOut();save()}
+
+$('dows').innerHTML=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="dow">${d}</div>`).join('');
+$('intro').value=S.intro;$('ends').checked=S.ends;
+renderZones();renderHours();all();
+
+// calendar
+$('days').addEventListener('click',e=>{
+  const b=e.target.closest('.day');if(!b)return;
+  const d=b.dataset.d;snap();
+  if(S.days.includes(d)){S.days=S.days.filter(x=>x!==d);delete S.cells[d]}
+  else S.days.push(d);
+  all();
+});
+
+// grid painting
+let paint=null;
+function setCell(el,on){
+  const d=el.dataset.d,i=+el.dataset.i,set=new Set(S.cells[d]||[]);
+  if(set.has(i)===on)return;
+  on?set.add(i):set.delete(i);S.cells[d]=[...set];
+  el.classList.toggle('on',on);
+}
+$('grid').addEventListener('pointerdown',e=>{
+  const el=e.target.closest('.c');if(!el||e.button>0)return;
+  e.preventDefault();snap();
+  paint=!el.classList.contains('on');setCell(el,paint);
+});
+$('grid').addEventListener('pointermove',e=>{
+  if(paint===null)return;
+  const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('.c');
+  if(el)setCell(el,paint);
+});
+const endPaint=()=>{if(paint===null)return;paint=null;all()};
+window.addEventListener('pointerup',endPaint);
+window.addEventListener('pointercancel',endPaint);
+$('grid').addEventListener('click',e=>{
+  const rm=e.target.closest('[data-rm]');
+  if(rm){snap();const d=rm.dataset.rm;S.days=S.days.filter(x=>x!==d);delete S.cells[d];all();return}
+  const el=e.target.closest('.c');
+  if(el&&e.detail===0){snap();setCell(el,!el.classList.contains('on'));all();const f=$('grid').querySelector(`[data-d="${el.dataset.d}"][data-i="${el.dataset.i}"]`);f&&f.focus()}
+});
+
+$('prev').onclick=()=>{view.m--;if(view.m<0){view.m=11;view.y--}renderCal()};
+$('next').onclick=()=>{view.m++;if(view.m>11){view.m=0;view.y++}renderCal()};
+$('today').onclick=()=>{view={y:now.getFullYear(),m:now.getMonth()};renderCal()};
+$('undo').onclick=()=>{if(!hist.length)return;Object.assign(S,JSON.parse(hist.pop()));$('undo').disabled=!hist.length;all()};
+$('clear').onclick=()=>{if(!S.days.length)return;snap();S.days=[];S.cells={};all()};
+$('h0').onchange=e=>{S.h0=+e.target.value;if(S.h1<=S.h0)S.h1=S.h0+1;renderHours();renderGrid();save()};
+$('h1').onchange=e=>{S.h1=+e.target.value;if(S.h0>=S.h1)S.h0=S.h1-1;renderHours();renderGrid();save()};
+$('zadd').onclick=addZone;
+$('zq').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addZone()}});
+$('src').onchange=e=>{S.src=e.target.value;if(!BUILT[S.src]&&!S.extra.includes(S.src))S.extra.push(S.src);S.tz=S.tz.filter(z=>z!==S.src);renderZones();all()};
+$('tz').addEventListener('click',e=>{
+  const b=e.target.closest('[data-z]');if(!b)return;
+  const z=b.dataset.z;S.tz=S.tz.includes(z)?S.tz.filter(x=>x!==z):[...S.tz,z];
+  b.setAttribute('aria-pressed',S.tz.includes(z));renderOut();save();
+});
+$('ends').onchange=e=>{S.ends=e.target.checked;renderOut();save()};
+$('intro').oninput=e=>{S.intro=e.target.value;renderOut();save()};
+
+function sel(id){const r=document.createRange();r.selectNodeContents($(id));const s=getSelection();s.removeAllRanges();s.addRange(r)}
+function copy(id,btn){
+  const txt=$(id).textContent,old=btn.textContent;
+  const done=ok=>{btn.textContent=ok?'Copied':'Select and copy';setTimeout(()=>btn.textContent=old,1400)};
+  try{navigator.clipboard.writeText(txt).then(()=>done(true),()=>{sel(id);done(false)})}catch(e){sel(id);done(false)}
+}
+$('cpPoll').onclick=e=>copy('poll',e.currentTarget);
+$('cpList').onclick=e=>copy('list',e.currentTarget);
+}
+</script>
+</body>
+</html>
